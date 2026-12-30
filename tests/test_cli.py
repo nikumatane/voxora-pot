@@ -1,4 +1,5 @@
 import io
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -44,6 +45,40 @@ class BridgeTests(unittest.TestCase):
     def invoke(self):
         with redirect_stdout(self.output), redirect_stderr(self.error):
             return main(self.args)
+
+    @patch("voxora_pot.cli.selected_paths")
+    @patch("voxora_pot.cli.build_pipeline")
+    def test_player_model_flags_do_not_override_saved_selection(self, build, paths):
+        self.args = self.args[: self.args.index("--asr")]
+        paths.return_value = (self.folder / "whisper-base", self.folder / "mt.gguf")
+        with patch.dict(os.environ, clear=True):
+            self.assertEqual(self.invoke(), 0)
+        paths.assert_called_once_with("pot")
+        args = build.call_args.args[0]
+        self.assertEqual((args.asr, args.mt), paths.return_value)
+        self.assertEqual(self.wire.getvalue(), b"")
+
+    @patch("voxora_pot.cli.selected_paths")
+    @patch("voxora_pot.cli.build_pipeline")
+    def test_explicit_then_environment_before_managed(self, build, paths):
+        self.args = self.args[: self.args.index("--mt")]
+        env = {"VOXORA_ASR": "env-asr", "VOXORA_MT": "env-mt"}
+        with patch.dict(os.environ, env):
+            self.assertEqual(self.invoke(), 0)
+        args = build.call_args.args[0]
+        self.assertEqual((args.asr, args.mt), (Path("local-asr"), Path("env-mt")))
+        paths.assert_not_called()
+
+    @patch("voxora_core.models.install")
+    def test_missing_models_do_not_download_or_print_on_protocol(self, install):
+        self.args = self.args[: self.args.index("--asr")]
+        folder = self.folder / "absent"
+        with patch.dict(os.environ, {"VOXORA_MODELS": str(folder)}, clear=True):
+            self.assertEqual(self.invoke(), 1)
+        self.assertFalse(folder.exists())
+        self.assertEqual(self.wire.getvalue(), b"")
+        self.assertIn("missing local ASR", self.error.getvalue())
+        install.assert_not_called()
 
     @patch("voxora_pot.cli.build_pipeline")
     def test_bridge_and_srt(self, build):

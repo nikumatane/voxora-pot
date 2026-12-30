@@ -7,6 +7,7 @@ from pathlib import Path
 
 from voxora_core import write_srt
 from voxora_core.cli import add_model_args, build_pipeline
+from voxora_core.models import selected_paths
 
 from .protocol import emit
 
@@ -57,6 +58,11 @@ def main(argv=None) -> int:
     # Keep incidental Python prints from inference libraries off the protocol pipe.
     with redirect_stdout(sys.stderr):
         try:
+            # Read only. Downloading or prompting here would stall the player.
+            if args.asr is None or args.mt is None:
+                asr, mt = selected_paths("pot")
+                args.asr = args.asr or asr
+                args.mt = args.mt or mt
             pipeline = build_pipeline(args)
             cues = emit(pipeline.transcribe(args.media), output, args.bilingual)
             if args.output_dir is not None:

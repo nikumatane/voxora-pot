@@ -12,3 +12,6 @@ dependencies = ["voxora-core[inference]==0.1.0"]
 
 [project.scripts]
 voxora-pot = "voxora_pot.cli:main"
+
+[project.gui-scripts]
+voxora-pot-settings = "voxora_pot.settings:main"
